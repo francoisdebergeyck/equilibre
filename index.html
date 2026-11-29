@@ -273,18 +273,22 @@ function totals(d){
 function weighIns(){const all={};for(const[d,g]of Object.entries(garmin))if(g&&g.kg)all[d]={kg:g.kg,fat:g.fat,src:'Garmin'};for(const[d,w]of Object.entries(weights))if(w&&w.kg)all[d]={...w,src:'Tanita'};return Object.keys(all).sort().map(d=>({d,...all[d]}))}
 const lastW=(upto,field='kg')=>{const w=weighIns().filter(x=>x.d<=upto&&x[field]);return w.length?w[w.length-1]:null};
 function bmr(d){
+ // Priorité : métabolisme mesuré par la Tanita, puis formule de Mifflin-St Jeor.
+ // Le métabolisme Garmin (« burnedResting ») n'est qu'un dernier recours : il surestime nettement.
  const t=lastW(d,'bmr');if(t)return{v:t.bmr,src:'Tanita'};
+ const w=lastW(d)||weighIns()[0];
+ if(w&&profile.height&&profile.age)return{v:Math.round(10*w.kg+6.25*profile.height-5*profile.age+(profile.sex==='f'?-161:5)),src:'estimé'};
  const g=(garmin[d]||{}).bmr;if(g)return{v:g,src:'Garmin'};
- const w=lastW(d)||weighIns()[0];if(!w||!profile.height||!profile.age)return null;
- return{v:Math.round(10*w.kg+6.25*profile.height-5*profile.age+(profile.sex==='f'?-161:5)),src:'estimé'};
+ return null;
 }
 function burned(d){
+ // Dépense = métabolisme (Tanita) + calories actives (Garmin), sauf total saisi à la main.
  const D=getDay(d),G=garmin[d]||{};
  if(D.tot)return{v:D.tot,src:'saisi'};
- if(G.tot)return{v:G.tot,src:'Garmin'};
  const act=D.act??G.act;const b=bmr(d);
- if(!b)return act?{v:act,src:'actives seules'}:null;
- return{v:b.v+(act||0),src:act?'métabolisme + actives':'métabolisme seul'};
+ if(b)return{v:b.v+(act||0),src:(b.src==='Tanita'?'Tanita':b.src==='estimé'?'métabolisme estimé':'Garmin')+(act!=null?' + actives Garmin':' seul')};
+ if(G.tot)return{v:G.tot,src:'total Garmin'};
+ return act?{v:act,src:'actives seules'}:null;
 }
 function scoreOf(t,isToday){
  if(!t.kcal)return null;
@@ -380,12 +384,12 @@ function vJour(){
  </section>
  <section class="card">
   <h3>Calories dépensées</h3>
-  <p class="small" style="margin:0 0 10px">${G.at?'Garmin : '+(G.act!=null?nf(G.act)+' kcal actives':'')+(G.tot?' · '+nf(G.tot)+' kcal au total':'')+' (synchro '+esc(new Date(G.at).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+')':'Pas encore de données Garmin pour ce jour.'}</p>
+  <p class="small" style="margin:0 0 10px">${G.at?'Garmin : '+(G.act!=null?nf(G.act)+' kcal actives (utilisées)':'')+(G.tot?' · total Garmin '+nf(G.tot)+' kcal, non utilisé':'')+' — synchro '+esc(new Date(G.at).toLocaleString('fr-BE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):'Pas encore de données Garmin pour ce jour.'}</p>
   <div class="grid2">
    <label class="f">Corriger : calories actives<input inputmode="numeric" data-day="act" value="${D.act??''}" placeholder="${G.act!=null?nf(G.act):'ex. 650'}"></label>
-   <label class="f">ou total du jour<input inputmode="numeric" data-day="tot" value="${D.tot??''}" placeholder="${G.tot?nf(G.tot):'ex. 2 750'}"></label>
+   <label class="f">ou total du jour<input inputmode="numeric" data-day="tot" value="${D.tot??''}" placeholder="facultatif"></label>
   </div>
-  <p class="hint">${(()=>{const m=bmr(cur);return m?'Métabolisme de base : '+nf(m.v)+' kcal ('+esc(m.src)+').':'Encode ton poids et ton profil pour estimer ton métabolisme de base.'})()} Laisse vide pour utiliser Garmin.</p>
+  <p class="hint">${(()=>{const m=bmr(cur);if(!m)return'Encode ton poids et ton profil pour calculer ton métabolisme de base.';let t='Métabolisme de base : '+nf(m.v)+' kcal ('+esc(m.src)+')';if(G.bmr&&m.src!=='Garmin')t+=', contre '+nf(G.bmr)+' kcal estimées par Garmin';return t+'. Dépense = métabolisme + calories actives.'})()} Laisse vide pour utiliser Garmin.</p>
  </section>`;
 }
 
@@ -441,7 +445,7 @@ function vProfil(){
    <label class="f">Objectif calorique (kcal/j)<input inputmode="numeric" data-p="target" value="${profile.target??''}"></label>
    <div style="display:flex;align-items:end"><button class="btn ghost" data-act="calc" style="width:100%">Calculer pour moi</button></div>
   </div>
-  <p class="hint" id="calcHint">Calcul : métabolisme de base × 1,35 (hors sport, compté via Garmin), −450 kcal pour perdre, +250 pour prendre.</p>
+  <p class="hint" id="calcHint">Calcul : métabolisme de base (Tanita, sinon formule) × 1,35 hors sport — le sport compte via les calories actives Garmin, −450 kcal pour perdre, +250 pour prendre.</p>
  </div></section>
  <section><h2>Connexions</h2>
  <div class="card conn" style="margin-bottom:12px"><div class="badge" style="background:#111">G</div><div>

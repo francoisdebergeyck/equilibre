@@ -139,7 +139,7 @@ button.stat{padding:4px 6px;margin:-4px -6px}
 .stat span::after{content:" ›";opacity:.7}
 .hist{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .hist[hidden]{display:none}
-.hist.rot{inset:auto;top:0;left:0;width:100vh;height:100vw;width:100dvh;height:100dvw;transform:rotate(90deg) translateY(-100%);transform-origin:top left}
+@media(orientation:portrait) and (max-width:900px){.hist{inset:auto;top:0;left:0;width:100vh;height:100vw;width:100dvh;height:100dvw;transform:rotate(90deg) translateY(-100%);transform-origin:top left}}
 .hhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .hhead h2{margin:0 auto 0 0;font-size:18px}
 .rng{display:flex;gap:4px}
@@ -613,17 +613,12 @@ function niceStep(r){const p=10**Math.floor(Math.log10(r||1)),m=r/p;return(m<=1?
 async function openHist(k){
  H={k,n:30};$('#hist').hidden=false;
  if(!(history.state&&history.state.hist))history.pushState({hist:1},'');
- try{if(innerHeight>innerWidth&&document.documentElement.requestFullscreen&&!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
- try{await screen.orientation.lock('landscape')}catch(e){}
- hOrient();renderHist();
+ renderHist();
 }
 function closeHist(fromPop){
  if(!H)return;H=null;$('#hist').hidden=true;$('#hist').innerHTML='';if(hRO){hRO.disconnect();hRO=null}
- try{screen.orientation.unlock()}catch(e){}
- try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
  if(!fromPop&&history.state&&history.state.hist)history.back();
 }
-function hOrient(){if(H)$('#hist').classList.toggle('rot',innerHeight>innerWidth)}
 async function renderHist(){
  if(!H)return;const{k,n}=H,from=hFrom(n),info=HK[k];
  const el=$('#hist');
@@ -724,8 +719,6 @@ document.addEventListener('input',e=>{if(e.target.id==='q')filter(e.target.value
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(H)closeHist();else if($('#sheet').classList.contains('open'))closeSheet()});
 window.addEventListener('popstate',()=>{if(H)closeHist(true)});
-window.addEventListener('resize',hOrient);
-document.addEventListener('fullscreenchange',()=>{if(H&&!document.fullscreenElement)hOrient()});
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){const t=iso(new Date());if(t!==TODAY){if(cur===TODAY)cur=t;TODAY=t}if(dirty.size)flush();pull()}});
 window.addEventListener('online',()=>{if(dirty.size)flush()});

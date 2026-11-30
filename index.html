@@ -132,6 +132,23 @@ nav.tabs svg{width:24px;height:24px}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--q1);display:inline-block}
 .sync.off i{background:var(--q2)}.sync.err i{background:var(--q3)}
 .setup{max-width:520px;margin:32px auto}
+/* Historique d'un chiffre du bloc vert : plein écran, en paysage. */
+button.ring,button.stat{border:0;background:none;color:inherit;font:inherit;text-align:inherit;padding:0;border-radius:12px;cursor:pointer}
+button.stat:hover,button.ring:hover{background:rgba(255,255,255,.12)}
+button.stat{padding:4px 6px;margin:-4px -6px}
+.stat span::after{content:" ›";opacity:.7}
+.hist{position:fixed;inset:0;z-index:30;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.hist[hidden]{display:none}
+.hist.rot{inset:auto;top:0;left:0;width:100vh;height:100vw;width:100dvh;height:100dvw;transform:rotate(90deg) translateY(-100%);transform-origin:top left}
+.hhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hhead h2{margin:0 auto 0 0;font-size:18px}
+.rng{display:flex;gap:4px}
+.rng button{border:1px solid var(--line);background:none;border-radius:999px;padding:4px 12px;font-size:14px;min-height:34px}
+.rng button.on{background:var(--em);border-color:var(--em);color:#fff;font-weight:700}
+.hsum{display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin:6px 0 2px}
+.hsum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.hchart{flex:1;min-height:0;width:100%;display:block;touch-action:none}
+.hnote{font-size:12px;color:var(--mut);margin:2px 0 0}
 </style>
 
 </head>
@@ -161,6 +178,7 @@ nav.tabs svg{width:24px;height:24px}
 </div></nav>
 
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle"><div class="panel" id="panel"></div></div>
+<div class="hist" id="hist" role="dialog" aria-modal="true" aria-labelledby="hTitle" hidden></div>
 
 <script>
 {
@@ -327,6 +345,7 @@ function render(){
  $('#app').innerHTML=v==='jour'?vJour():v==='aliments'?vAliments():v==='suivi'?vSuivi():vProfil();
  if(v==='jour'&&keep){$('#q').value=keep;filter(keep)}
  if(v==='suivi')drawChart();
+ if(H)drawHist();
 }
 
 function vSetup(){
@@ -355,13 +374,13 @@ function vJour(){
  const adv=advice&&advice.date&&advice.date>=addDays(TODAY,-2)&&isT?advice:null;
  return`
  <section class="hero">
-  <div class="ring"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="14"/><circle class="p" cx="75" cy="75" r="62" fill="none" stroke="${over?'#ffd6e0':'#fff'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}"/></svg>
-   <div class="c"><b>${nf(t.kcal)}</b><small>sur ${nf(tgt)} kcal</small></div></div>
+  <button class="ring" data-act="hist" data-k="kcal" aria-label="Historique des calories consommées"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="14"/><circle class="p" cx="75" cy="75" r="62" fill="none" stroke="${over?'#ffd6e0':'#fff'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}"/></svg>
+   <div class="c"><b>${nf(t.kcal)}</b><small>sur ${nf(tgt)} kcal</small></div></button>
   <div class="stats">
-   <div class="stat"><span>${over?'Dépassement':'Reste à manger'}</span><b>${nf(Math.abs(tgt-t.kcal))} kcal</b></div>
-   <div class="stat"><span>Dépensé${b?' ('+esc(b.src)+')':''}</span><b>${b?nf(b.v)+' kcal':'—'}</b></div>
-   <div class="stat"><span>Solde énergétique</span><b>${bal==null?'—':(bal>0?'+':'')+nf(bal)+' kcal'}</b></div>
-   <div class="stat"><span>Poids</span><b>${lastW(cur)?nf(lastW(cur).kg,1)+' kg':'—'}</b></div>
+   <button class="stat" data-act="hist" data-k="rest"><span>${over?'Dépassement':'Reste à manger'}</span><b>${nf(Math.abs(tgt-t.kcal))} kcal</b></button>
+   <button class="stat" data-act="hist" data-k="burn"><span>Dépensé${b?' ('+esc(b.src)+')':''}</span><b>${b?nf(b.v)+' kcal':'—'}</b></button>
+   <button class="stat" data-act="hist" data-k="bal"><span>Solde énergétique</span><b>${bal==null?'—':(bal>0?'+':'')+nf(bal)+' kcal'}</b></button>
+   <button class="stat" data-act="hist" data-k="kg"><span>Poids</span><b>${lastW(cur)?nf(lastW(cur).kg,1)+' kg':'—'}</b></button>
   </div>
  </section>
  ${adv?`<section class="advice"><h3>Conseil de Claude <span class="small">· ${esc(fmtD(adv.date,{weekday:'long',day:'numeric',month:'long'}))}</span></h3>${(adv.points||[]).map(x=>`<p>${esc(x)}</p>`).join('')||`<p>${esc(adv.text||'')}</p>`}</section>`:''}
@@ -561,6 +580,108 @@ function impOld(){
  persist('weights.json');out.textContent=`Import terminé : ${n} journée(s) et ${Object.keys(weights).length} pesée(s).`;
 }
 
+/* ---------- historique d'un chiffre (plein écran, paysage) ---------- */
+const HK={kcal:{t:'Calories consommées',u:'kcal'},rest:{t:'Reste à manger',u:'kcal'},burn:{t:'Calories dépensées',u:'kcal'},bal:{t:'Solde énergétique',u:'kcal'},kg:{t:'Poids',u:'kg'}};
+const HR=[[14,'14 j'],[30,'30 j'],[90,'3 mois'],[365,'1 an'],[0,'Tout']];
+let H=null,hRO=null,logList=null;
+const fetchedM=new Set();
+function firstDate(){const ds=[...Object.values(logs).flatMap(m=>Object.keys(m||{})),...Object.keys(weights),...Object.keys(garmin)].filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort();return ds[0]||TODAY}
+const hFrom=n=>{const f=firstDate();return n?addDays(TODAY,-(n-1)):f};
+async function ensureLogs(from){
+ // Charge à la demande les mois de journal plus anciens que ceux chargés au démarrage.
+ if(!cfg)return;
+ try{
+  if(!logList){const r=await api('log?t='+Date.now());logList=r.ok?(await r.json()).map(x=>x.name.replace('.json','')).filter(m=>/^\d{4}-\d{2}$/.test(m)):[]}
+  const need=logList.filter(m=>m>=monthOf(from)&&!logs[m]&&!fetchedM.has(m));
+  const res=await Promise.all(need.map(m=>getFile(logPath(m)).then(r=>[m,r])));
+  for(const[m,r]of res){fetchedM.add(m);if(!dirty.has(logPath(m))){shas[logPath(m)]=r.sha;logs[m]=r.data||{}}}
+  if(need.length)saveLocal();
+ }catch(e){}
+}
+function hSeries(k,from){
+ if(k==='kg')return weighIns().filter(x=>x.d>=from&&x.d<=TODAY).map(x=>({d:x.d,v:x.kg}));
+ const out=[];
+ for(let d=from;d<=TODAY;d=addDays(d,1)){
+  const t=totals(d).kcal,Dd=getDay(d),G=garmin[d]||{};
+  const b=(Dd.act!=null||Dd.tot||G.act!=null||G.tot)?burned(d):null;
+  const v=k==='kcal'?(t||null):k==='rest'?(t?(profile.target||2000)-t:null):k==='burn'?(b?b.v:null):(t&&b?t-b.v:null);
+  out.push({d,v:v==null?null:Math.round(v)});
+ }
+ return out;
+}
+function niceStep(r){const p=10**Math.floor(Math.log10(r||1)),m=r/p;return(m<=1?1:m<=2?2:m<=5?5:10)*p}
+async function openHist(k){
+ H={k,n:30};$('#hist').hidden=false;
+ if(!(history.state&&history.state.hist))history.pushState({hist:1},'');
+ try{if(innerHeight>innerWidth&&document.documentElement.requestFullscreen&&!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
+ try{await screen.orientation.lock('landscape')}catch(e){}
+ hOrient();renderHist();
+}
+function closeHist(fromPop){
+ if(!H)return;H=null;$('#hist').hidden=true;$('#hist').innerHTML='';if(hRO){hRO.disconnect();hRO=null}
+ try{screen.orientation.unlock()}catch(e){}
+ try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+ if(!fromPop&&history.state&&history.state.hist)history.back();
+}
+function hOrient(){if(H)$('#hist').classList.toggle('rot',innerHeight>innerWidth)}
+async function renderHist(){
+ if(!H)return;const{k,n}=H,from=hFrom(n),info=HK[k];
+ const el=$('#hist');
+ el.innerHTML=`<div class="hhead"><h2 id="hTitle">${esc(info.t)}</h2>
+  <div class="rng">${HR.map(([v,l])=>`<button data-act="hrng" data-n="${v}" class="${v===n?'on':''}" aria-pressed="${v===n}">${l}</button>`).join('')}</div>
+  <button class="icon-btn" data-act="hclose" aria-label="Fermer" style="font-size:20px;color:var(--ink)">✕</button></div>
+  <div class="hsum" id="hsum"></div><svg class="hchart" id="hc" role="img" aria-label="${esc(info.t)} — historique"></svg><p class="hnote" id="hnote"></p>`;
+ if(hRO)hRO.disconnect();hRO=new ResizeObserver(()=>drawHist());hRO.observe($('#hc'));
+ drawHist();
+ const before=Object.keys(logs).length;await ensureLogs(from);if(H&&Object.keys(logs).length!==before)drawHist();
+}
+function drawHist(){
+ const s=$('#hc');if(!H||!s)return;
+ const{k,n}=H,from=hFrom(n),info=HK[k],S=hSeries(k,from),V=S.filter(x=>x.v!=null);
+ const fmt=v=>k==='kg'?nf(v,1)+' kg':(k==='bal'&&v>0?'+':'')+nf(v)+' kcal';
+ const avg=V.length?V.reduce((a,x)=>a+x.v,0)/V.length:null;
+ let sum=V.length?`<span>Moyenne <b>${fmt(avg)}</b></span><span>Min <b>${fmt(Math.min(...V.map(x=>x.v)))}</b></span><span>Max <b>${fmt(Math.max(...V.map(x=>x.v)))}</b></span><span><b>${V.length}</b> ${k==='kg'?'pesée(s)':'jour(s)'}</span>`:'';
+ if(k==='kg'&&V.length>1){const dv=V[V.length-1].v-V[0].v;sum+=`<span>Variation <b>${dv>0?'+':''}${nf(dv,1)} kg</b></span>`}
+ if(k==='bal'&&V.length){const tot=V.reduce((a,x)=>a+x.v,0);sum+=`<span>Cumul <b>${tot>0?'+':''}${nf(tot)} kcal ≈ ${tot>0?'+':''}${nf(tot/7700,1)} kg</b></span>`}
+ $('#hsum').innerHTML=sum;
+ $('#hnote').textContent=k==='rest'?`Calculé avec l'objectif actuel (${nf(profile.target||2000)} kcal) ; jours sans repas encodé ignorés.`:k==='kcal'||k==='bal'?'Jours sans repas encodé ignorés ; aujourd\'hui est en cours.':k==='burn'?'Métabolisme Tanita + calories actives Garmin (ou total saisi).':'Pesées Tanita, à défaut Garmin.';
+ const w=s.clientWidth,h=s.clientHeight;if(!w||!h)return;
+ if(!V.length){s.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" font-size="15" fill="currentColor" opacity=".6">Aucune donnée sur cette période.</text>`;return}
+ const pl=54,pr=16,pt=14,pb=26,iw=w-pl-pr,ih=h-pt-pb;
+ const ref=k==='kcal'?(profile.target||2000):null;
+ let lo,hi;
+ if(k==='kg'){lo=Math.min(...V.map(x=>x.v));hi=Math.max(...V.map(x=>x.v));const p=Math.max(.5,(hi-lo)*.15);lo-=p;hi+=p}
+ else{lo=Math.min(0,...V.map(x=>x.v));hi=Math.max(0,...V.map(x=>x.v),ref||0);const p=(hi-lo)*.08||100;hi+=hi>0?p:0;lo-=lo<0?p:0}
+ const Y=v=>pt+(hi-v)/(hi-lo)*ih;
+ const days=Math.max(1,Math.round((new Date(TODAY+'T12:00:00')-new Date(from+'T12:00:00'))/864e5)+1);
+ const slot=iw/days,idx=d=>Math.round((new Date(d+'T12:00:00')-new Date(from+'T12:00:00'))/864e5);
+ const X=d=>pl+(idx(d)+.5)*slot;
+ const st=niceStep((hi-lo)/4);let g='';
+ for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)g+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity="${v===0&&k!=='kg'?.45:.1}"/><text x="${pl-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${k==='kg'?nf(v,1):nf(v)}</text>`;
+ const nl=Math.max(2,Math.min(7,Math.floor(iw/90)));
+ for(let i=0;i<nl;i++){const j=Math.round(i*(days-1)/(nl-1)),d=addDays(from,j);g+=`<text x="${X(d)}" y="${h-6}" text-anchor="${i===0?'start':i===nl-1?'end':'middle'}" font-size="12" fill="currentColor" opacity=".6">${esc(fmtD(d,days>200?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'}))}</text>`}
+ let m='';
+ if(k==='kg'){
+  m=`<polyline points="${V.map(x=>X(x.d).toFixed(1)+','+Y(x.v).toFixed(1)).join(' ')}" fill="none" stroke="#00a86b" stroke-width="2.5" stroke-linejoin="round"/>`+(V.length<120?V.map(x=>`<circle cx="${X(x.d)}" cy="${Y(x.v)}" r="3.5" fill="#00a86b"/>`).join(''):'');
+ }else{
+  const bw=Math.max(1.5,Math.min(28,slot*.7));
+  m=V.map(x=>{const y0=Y(0),y1=Y(x.v);const col=k==='bal'?(x.v>0?'#e5484d':'#00a86b'):k==='rest'?(x.v<0?'#e5484d':'#00a86b'):k==='burn'?'#e3a008':(ref&&x.v>ref?'#e5484d':'#00a86b');return`<rect x="${(X(x.d)-bw/2).toFixed(1)}" y="${Math.min(y0,y1).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,Math.abs(y1-y0)).toFixed(1)}" rx="${Math.min(3,bw/3)}" fill="${col}" opacity="${x.d===TODAY?.45:.9}"/>`}).join('');
+ }
+ let r='';
+ if(ref)r+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="currentColor" stroke-dasharray="5 4" opacity=".7"/><text x="${w-pr}" y="${Y(ref)-5}" text-anchor="end" font-size="12" fill="currentColor" opacity=".8">objectif ${nf(ref)}</text>`;
+ if(avg!=null&&V.length>1)r+=`<line x1="${pl}" x2="${w-pr}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="#e3a008" stroke-dasharray="2 4" stroke-width="2"/><text x="${pl+4}" y="${Y(avg)-5}" font-size="12" fill="#e3a008">moyenne ${k==='kg'?nf(avg,1):nf(avg)}</text>`;
+ s.innerHTML=g+m+r+'<g id="htip"></g>';
+ const tip=s.querySelector('#htip');
+ const show=ev=>{
+  const ctm=s.getScreenCTM();if(!ctm)return;const pnt=s.createSVGPoint();pnt.x=ev.clientX;pnt.y=ev.clientY;const q=pnt.matrixTransform(ctm.inverse());
+  let best=null,bd=1e9;for(const x of V){const dd=Math.abs(X(x.d)-q.x);if(dd<bd){bd=dd;best=x}}if(!best)return;
+  const tx=X(best.d),ty=Y(best.v),lab=fmtD(best.d,{weekday:'short',day:'numeric',month:'short'})+' · '+fmt(best.v),tw=lab.length*7+16;
+  const bx=Math.min(Math.max(pl,tx-tw/2),w-pr-tw),by=Math.max(2,Math.min(ty-38,h-pb-30));
+  tip.innerHTML=`<line x1="${tx}" x2="${tx}" y1="${pt}" y2="${h-pb}" stroke="currentColor" opacity=".35"/><circle cx="${tx}" cy="${ty}" r="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="${bx}" y="${by}" width="${tw}" height="26" rx="8" fill="var(--ink)"/><text x="${bx+tw/2}" y="${by+17}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--bg)">${esc(lab)}</text>`;
+ };
+ s.onpointerdown=show;s.onpointermove=e=>{if(e.buttons||e.pointerType==='mouse')show(e)};
+}
+
 /* ---------- événements ---------- */
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
@@ -571,6 +692,9 @@ document.addEventListener('click',async e=>{
  else if(a==='tog'){const D=day(cur);if(D.items[id])delete D.items[id];else D.items[id]=1;touch();render()}
  else if(a==='inc'||a==='dec'){const D=day(cur);const k=(D.items[id]||0)+(a==='inc'?0.5:-0.5);if(k<=0)delete D.items[id];else D.items[id]=k;touch();render()}
  else if(a==='delx'){day(cur).extras.splice(+el.dataset.i,1);touch();render()}
+ else if(a==='hist')openHist(el.dataset.k);
+ else if(a==='hrng'){if(H){H.n=+el.dataset.n;renderHist()}}
+ else if(a==='hclose')closeHist();
  else if(a==='add')openSheet();
  else if(a==='edit')openSheet(foodById(id));
  else if(a==='del'){const f=foodById(id);if(f){f.off=true;persist('profile.json');render()}}
@@ -598,7 +722,10 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',e=>{if(e.target.id==='q')filter(e.target.value)});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contains('open'))closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(H)closeHist();else if($('#sheet').classList.contains('open'))closeSheet()});
+window.addEventListener('popstate',()=>{if(H)closeHist(true)});
+window.addEventListener('resize',hOrient);
+document.addEventListener('fullscreenchange',()=>{if(H&&!document.fullscreenElement)hOrient()});
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){const t=iso(new Date());if(t!==TODAY){if(cur===TODAY)cur=t;TODAY=t}if(dirty.size)flush();pull()}});
 window.addEventListener('online',()=>{if(dirty.size)flush()});

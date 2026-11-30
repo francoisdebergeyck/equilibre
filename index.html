@@ -173,7 +173,7 @@ const nf=(n,d=0)=>Number(n||0).toLocaleString('fr-BE',{maximumFractionDigits:d,m
 const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isFinite(x)?x:null};
 let TODAY=iso(new Date());
 let cur=TODAY;
-const CATS=['Petit-déjeuner','Repas','Collations','Boissons'];
+const CATS=['Petit-déjeuner','Repas','Plats','Collations','Boissons'];
 
 /* ---------- état ---------- */
 let profile={sex:'h',age:45,height:180,target:2200,goal:'perdre',foods:[]};
@@ -499,7 +499,7 @@ function openSheet(f){
  <div class="grid2">
   <label class="f" style="grid-column:1/-1">Nom<input id="sName" value="${esc(x.name)}"></label>
   <label class="f">Portion<input id="sPor" value="${esc(x.por)}"></label>
-  <label class="f">Moment<select id="sCat">${CATS.map(c=>`<option${x.cat===c?' selected':''}>${c}</option>`).join('')}</select></label>
+  <label class="f">Section<select id="sCat">${CATS.map(c=>`<option${x.cat===c?' selected':''}>${c}</option>`).join('')}</select></label>
   <label class="f">Calories (kcal)<input id="sKcal" inputmode="decimal" value="${esc(x.kcal)}"></label>
   <label class="f">Qualité<select id="sQ"><option value="1"${x.q==1?' selected':''}>À privilégier</option><option value="2"${x.q==2?' selected':''}>Modéré</option><option value="3"${x.q==3?' selected':''}>À limiter</option></select></label>
   <label class="f">Protéines (g)<input id="sP" inputmode="decimal" value="${esc(x.p)}"></label>

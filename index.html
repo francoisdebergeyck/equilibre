@@ -69,6 +69,9 @@ textarea{min-height:70px;resize:vertical}
 .list{display:grid;gap:6px}
 .cat{font-size:13px;font-weight:700;color:var(--mut);margin:14px 0 4px}
 .food{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;border:1px solid var(--line);min-height:56px;background:var(--bg)}
+.food.sort{grid-template-columns:28px 20px minmax(0,1fr) auto}
+.handle{touch-action:none;cursor:grab;color:var(--mut);font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;align-self:stretch;user-select:none;-webkit-user-select:none}
+.food.drag{position:relative;z-index:3;box-shadow:0 8px 24px rgba(0,0,0,.18);border-color:var(--em);cursor:grabbing}
 .food.on{border-color:var(--em);background:color-mix(in srgb,var(--em) 8%,var(--bg))}
 .chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;background:var(--bg);padding:0}
 .food.on .chk{background:var(--em);border-color:var(--em);color:#fff}
@@ -130,6 +133,7 @@ nav.tabs svg{width:24px;height:24px}
 .advice p{margin:6px 0 0;font-size:15px}
 .gbtn{border:0;background:none;padding:0;width:36px;height:36px;border-radius:11px;display:inline-flex;flex:none}
 .gbtn svg{display:block}
+.gbtn[hidden]{display:none}
 .gbtn .arr{transform-box:view-box;transform-origin:20px 20px}
 .gbtn.busy .arr{animation:gspin 1s linear infinite}
 .gbtn:disabled{cursor:progress}
@@ -241,7 +245,7 @@ const logPath=m=>`log/${m}.json`;
 function pathData(p){if(p==='profile.json')return profile;if(p==='weights.json')return weights;const m=p.match(/^log\/(\d{4}-\d{2})\.json$/);return m?(logs[m[1]]||{}):null}
 function mergeRemote(p,remote){
  if(!remote)return;
- if(p==='profile.json'){const loc=new Map(profile.foods.map(f=>[f.id,f]));remote.foods=(remote.foods||[]).map(f=>loc.get(f.id)||f).concat(profile.foods.filter(f=>!(remote.foods||[]).some(r=>r.id===f.id)));profile={...remote,...Object.fromEntries(['sex','age','height','target','goal'].map(k=>[k,profile[k]])),foods:remote.foods}}
+ if(p==='profile.json'){const loc=new Map(profile.foods.map(f=>[f.id,f]));remote.foods=profile.foods.concat((remote.foods||[]).filter(f=>!loc.has(f.id)));profile={...remote,...Object.fromEntries(['sex','age','height','target','goal'].map(k=>[k,profile[k]])),foods:remote.foods}}
  else if(p==='weights.json'){weights={...remote,...weights}}
  else{const m=p.slice(4,11);const mine=dirtyDays[m]||new Set();const out={...remote};for(const d of mine){if(logs[m]&&logs[m][d])out[d]=logs[m][d];else delete out[d]}logs[m]=out}
 }
@@ -448,9 +452,38 @@ function vAliments(){
  const all=profile.foods.filter(f=>!f.off);
  return`<section><div class="search"><h2 style="margin:0;margin-right:auto">Mes aliments (${all.length})</h2><button class="btn em" data-act="add">+ Nouveau</button></div>
  <p class="hint"><span class="dot q1"></span>à privilégier <span class="dot q2" style="margin-left:10px"></span>modéré <span class="dot q3" style="margin-left:10px"></span>à limiter — valeurs par portion.</p>
- ${CATS.map(cat=>{const fs=all.filter(f=>f.cat===cat);return fs.length?`<div class="cat">${catL(cat)}</div><div class="list">${fs.map(f=>`<div class="food"><span class="dot q${f.q||2}" style="margin:0 auto"></span><div><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(f.por)} · ${nf(f.kcal)} kcal · P ${nf(f.p,1)} · G ${nf(f.c,1)} · L ${nf(f.f,1)} · fibres ${nf(f.fib,1)}</div></div><div style="display:flex"><button class="icon-btn" data-act="edit" data-id="${esc(f.id)}" aria-label="Modifier ${esc(f.name)}">✎</button><button class="icon-btn" data-act="del" data-id="${esc(f.id)}" aria-label="Retirer ${esc(f.name)}">✕</button></div></div>`).join('')}</div>`:''}).join('')}
+ ${CATS.map(cat=>{const fs=all.filter(f=>f.cat===cat);return fs.length?`<div class="cat">${catL(cat)}</div><div class="list" data-sort>${fs.map(f=>`<div class="food sort" data-id="${esc(f.id)}"><span class="handle" aria-hidden="true" title="Glisser pour déplacer">⠿</span><span class="dot q${f.q||2}" style="margin:0 auto"></span><div><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(f.por)} · ${nf(f.kcal)} kcal · P ${nf(f.p,1)} · G ${nf(f.c,1)} · L ${nf(f.f,1)} · fibres ${nf(f.fib,1)}</div></div><div style="display:flex"><button class="icon-btn" data-act="edit" data-id="${esc(f.id)}" aria-label="Modifier ${esc(f.name)}">✎</button><button class="icon-btn" data-act="del" data-id="${esc(f.id)}" aria-label="Retirer ${esc(f.name)}">✕</button></div></div>`).join('')}</div>`:''}).join('')}
  </section>`;
 }
+
+/* Glisser-déposer (souris et doigt) pour réordonner les aliments d'une catégorie.
+   L'ordre est celui de profile.foods, repris aussi sur la page Jour. */
+let drag=null;
+document.addEventListener('pointerdown',e=>{
+ const h=e.target.closest('.handle');if(!h||drag)return;
+ const row=h.closest('.food'),list=row.parentElement;e.preventDefault();
+ drag={row,list,off:e.clientY-row.getBoundingClientRect().top,y:e.clientY,id:e.pointerId};
+ row.classList.add('drag');
+ const loop=()=>{if(!drag)return;const y=drag.y;if(y<90)scrollBy(0,-8);else if(y>innerHeight-110)scrollBy(0,8);dragMove();requestAnimationFrame(loop)};requestAnimationFrame(loop);
+});
+function dragMove(){
+ const{row,list,off,y}=drag;row.style.transform='';
+ let prev=row.previousElementSibling,next=row.nextElementSibling;
+ while(prev&&y-off<prev.getBoundingClientRect().top+prev.offsetHeight/2){list.insertBefore(row,prev);prev=row.previousElementSibling}
+ while(next&&y-off+row.offsetHeight>next.getBoundingClientRect().top+next.offsetHeight/2){list.insertBefore(next,row);next=row.nextElementSibling}
+ row.style.transform=`translateY(${y-off-row.getBoundingClientRect().top}px)`;
+}
+document.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;e.preventDefault();drag.y=e.clientY;dragMove()},{passive:false});
+const dragEnd=e=>{
+ if(!drag||e.pointerId!==drag.id)return;const{row,list}=drag;drag=null;row.classList.remove('drag');row.style.transform='';
+ const ids=[...list.children].map(r=>r.dataset.id);
+ const pos=profile.foods.map((f,i)=>ids.includes(f.id)?i:-1).filter(i=>i>=0);
+ const byId=new Map(profile.foods.map(f=>[f.id,f]));const old=pos.map(i=>profile.foods[i].id).join();
+ if(old===ids.join())return;
+ pos.forEach((i,k)=>profile.foods[i]=byId.get(ids[k]));
+ persist('profile.json');render();
+};
+document.addEventListener('pointerup',dragEnd);document.addEventListener('pointercancel',dragEnd);
 
 function vSuivi(){
  const W=weighIns(),w=weights[cur]||{},last=W[W.length-1];

@@ -128,6 +128,12 @@ nav.tabs svg{width:24px;height:24px}
 .advice{border:1px solid var(--line);border-radius:16px;padding:16px}
 .advice h3{display:flex;align-items:center;gap:8px}
 .advice p{margin:6px 0 0;font-size:15px}
+.gbtn{border:0;background:none;padding:0;width:36px;height:36px;border-radius:11px;display:inline-flex;flex:none}
+.gbtn svg{display:block}
+.gbtn .arr{transform-box:view-box;transform-origin:20px 20px}
+.gbtn.busy .arr{animation:gspin 1s linear infinite}
+.gbtn:disabled{cursor:progress}
+@keyframes gspin{to{transform:rotate(-360deg)}}
 .sync{display:inline-flex;align-items:center;gap:6px}
 .sync i{width:8px;height:8px;border-radius:50%;background:var(--q1);display:inline-block}
 .sync.off i{background:var(--q2)}.sync.err i{background:var(--q3)}
@@ -157,6 +163,7 @@ button.stat{padding:4px 6px;margin:-4px -6px}
  <div class="top">
   <div class="brand">
    <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#00a86b"/><path d="M7 25h6l3-7 4 11 3.5-9H27" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 20c0-6 4-9 7-9 0 5-3 9-7 9z" fill="#ffd6e0"/></svg>
+   <button class="gbtn" id="gsync" data-act="gsync" aria-label="Mettre à jour les données Garmin" title="Mettre à jour Garmin"><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#00a86b"/><g class="arr" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M30.4 14A12 12 0 0 0 8.7 15.9"/><path d="M5.6 13.2l3.1 2.9 3.6-2.3"/><path d="M9.6 26A12 12 0 0 0 31.3 24.1"/><path d="M34.4 26.8l-3.1-2.9-3.6 2.3"/></g><text x="20" y="24.6" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#fff">G</text></svg></button>
    <span>Équilibre</span>
   </div>
   <div class="dnav" id="dnav">
@@ -276,7 +283,29 @@ async function pull(){
 function showSync(){
  const el=$('#status');if(!cfg){el.textContent='';return}
  const t=net==='auth'?['err','Clé GitHub refusée — vérifie-la dans Profil.']:net==='repo'?['err','Dépôt introuvable — vérifie le nom dans Profil.']:net==='off'?['off','Hors ligne : modifications gardées sur le téléphone, envoi au retour du réseau.']:dirty.size?['off','Enregistrement…']:['','Synchronisé'];
- el.innerHTML=`<span class="sync ${t[0]}"><i></i>${esc(t[1])}</span>`;
+ el.innerHTML=`<span class="sync ${t[0]}"><i></i>${esc(t[1])}</span>`+(gMsg?` · ${esc(gMsg)}`:'');
+}
+/* Bouton « G » : lance la synchro Garmin (workflow GitHub Actions du dépôt de données),
+   puis attend que sync-status.json change pour recharger. La clé doit avoir la permission
+   « Actions : Read and write » sur le dépôt de données. */
+let gMsg='',gBusy=false,gT=null;
+const setG=(m,keep)=>{gMsg=m;clearTimeout(gT);if(m&&!keep)gT=setTimeout(()=>{gMsg='';showSync()},10000);showSync()};
+async function garminSync(){
+ if(gBusy||!cfg)return;gBusy=true;const b=$('#gsync');b.classList.add('busy');b.disabled=true;
+ try{
+  setG('Garmin : synchro lancée…',true);
+  const before=(syncStatus&&syncStatus.at)||'';
+  const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/actions/workflows/garmin-sync.yml/dispatches`,{method:'POST',cache:'no-store',headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+cfg.token,'X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
+  if(r.status===403||r.status===404){setG('Garmin : la clé GitHub doit avoir la permission « Actions : Read and write ».');return}
+  if(!r.ok)throw{status:r.status};
+  for(let i=0;i<24;i++){
+   await new Promise(ok=>setTimeout(ok,10000));
+   const f=await getFile('sync-status.json').catch(()=>({}));
+   if(f.data&&f.data.at&&f.data.at!==before){await pull();setG(f.data.ok?'Garmin à jour':'Garmin : '+(f.data.msg||'échec de la synchro'));return}
+  }
+  setG('Garmin : la synchro tarde, les données arriveront d\'elles-mêmes.');
+ }catch(e){setG(e&&e.status===401?'Garmin : clé GitHub refusée.':'Garmin : synchro impossible (réseau ?).')}
+ finally{gBusy=false;b.classList.remove('busy');b.disabled=false}
 }
 
 /* ---------- calculs ---------- */
@@ -338,10 +367,11 @@ function safeRender(){const a=document.activeElement;if(a&&a.closest&&a.closest(
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){pending=false;safeRender()}},50));
 
 function render(){
- if(!cfg){$('#app').innerHTML=vSetup();$('#dnav').style.visibility='hidden';return}
+ if(!cfg){$('#app').innerHTML=vSetup();$('#dnav').style.visibility='hidden';$('#gsync').hidden=true;return}
  const v=view();
  document.querySelectorAll('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
  $('#dnav').style.visibility=(v==='jour'||v==='suivi')?'visible':'hidden';
+ $('#gsync').hidden=v!=='jour';
  $('#dlabel').textContent=cur===TODAY?'Aujourd\'hui':cur===addDays(TODAY,-1)?'Hier':fmtD(cur);
  const keep=$('#q')?.value||'';
  $('#app').innerHTML=v==='jour'?vJour():v==='aliments'?vAliments():v==='suivi'?vSuivi():vProfil();
@@ -703,6 +733,7 @@ document.addEventListener('click',async e=>{
  else if(a==='impT')impTanita();
  else if(a==='impOld')impOld();
  else if(a==='refresh'){await flush();await pull()}
+ else if(a==='gsync')garminSync();
  else if(a==='logout'){localStorage.removeItem(CFG);cfg=null;render()}
  else if(a==='connect'){
   const c={owner:$('#cOwner').value.trim(),repo:$('#cRepo').value.trim(),token:$('#cTok').value.trim()};

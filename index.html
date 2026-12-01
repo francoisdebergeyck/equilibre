@@ -192,6 +192,8 @@ const num=v=>{const x=parseFloat(String(v??'').replace(',','.'));return isFinite
 let TODAY=iso(new Date());
 let cur=TODAY;
 const CATS=['Petit-déjeuner','Repas','Plats','Collations','Boissons'];
+// Libellé affiché (la valeur stockée dans les données reste « Repas »).
+const CATL={Repas:'Aliments'};const catL=c=>CATL[c]||c;
 
 /* ---------- état ---------- */
 let profile={sex:'h',age:45,height:180,target:2200,goal:'perdre',foods:[]};
@@ -365,7 +367,7 @@ function vJour(){
  const macro=(lab,val,g,a,bnd)=>`<div class="bar"><span>${lab}</span><span class="t"><span class="zone" style="left:${a}%;width:${bnd-a}%"></span><i style="width:${Math.min(val,100)}%;opacity:.8"></i></span><span class="v">${nf(val)} % · ${nf(g)} g</span></div>`;
  const rows=CATS.map(cat=>{
   const fs=profile.foods.filter(f=>f.cat===cat&&!f.off);if(!fs.length)return'';
-  return`<div class="cat" data-cat>${cat}</div>`+fs.map(f=>{const k=(D.items||{})[f.id]||0;return`<div class="food${k?' on':''}" data-name="${esc(String(f.name).toLowerCase())}">
+  return`<div class="cat" data-cat>${catL(cat)}</div>`+fs.map(f=>{const k=(D.items||{})[f.id]||0;return`<div class="food${k?' on':''}" data-name="${esc(String(f.name).toLowerCase())}">
    <button class="chk" data-act="tog" data-id="${esc(f.id)}" aria-label="${k?'Décocher':'Cocher'} ${esc(f.name)}">${k?'✓':''}</button>
    <div data-act="tog" data-id="${esc(f.id)}"><div class="fname"><span class="dot q${f.q||2}"></span>${esc(f.name)}</div><div class="fmeta">${esc(f.por)} · ${nf(f.kcal)} kcal</div></div>
    ${k?`<div class="step"><button data-act="dec" data-id="${esc(f.id)}" aria-label="Moins">−</button><span>${nf(k,k%1?1:0)}</span><button data-act="inc" data-id="${esc(f.id)}" aria-label="Plus">+</button></div>`:`<span></span>`}
@@ -416,7 +418,7 @@ function vAliments(){
  const all=profile.foods.filter(f=>!f.off);
  return`<section><div class="search"><h2 style="margin:0;margin-right:auto">Mes aliments (${all.length})</h2><button class="btn em" data-act="add">+ Nouveau</button></div>
  <p class="hint"><span class="dot q1"></span>à privilégier <span class="dot q2" style="margin-left:10px"></span>modéré <span class="dot q3" style="margin-left:10px"></span>à limiter — valeurs par portion.</p>
- ${CATS.map(cat=>{const fs=all.filter(f=>f.cat===cat);return fs.length?`<div class="cat">${cat}</div><div class="list">${fs.map(f=>`<div class="food"><span class="dot q${f.q||2}" style="margin:0 auto"></span><div><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(f.por)} · ${nf(f.kcal)} kcal · P ${nf(f.p,1)} · G ${nf(f.c,1)} · L ${nf(f.f,1)} · fibres ${nf(f.fib,1)}</div></div><div style="display:flex"><button class="icon-btn" data-act="edit" data-id="${esc(f.id)}" aria-label="Modifier ${esc(f.name)}">✎</button><button class="icon-btn" data-act="del" data-id="${esc(f.id)}" aria-label="Retirer ${esc(f.name)}">✕</button></div></div>`).join('')}</div>`:''}).join('')}
+ ${CATS.map(cat=>{const fs=all.filter(f=>f.cat===cat);return fs.length?`<div class="cat">${catL(cat)}</div><div class="list">${fs.map(f=>`<div class="food"><span class="dot q${f.q||2}" style="margin:0 auto"></span><div><div class="fname">${esc(f.name)}</div><div class="fmeta">${esc(f.por)} · ${nf(f.kcal)} kcal · P ${nf(f.p,1)} · G ${nf(f.c,1)} · L ${nf(f.f,1)} · fibres ${nf(f.fib,1)}</div></div><div style="display:flex"><button class="icon-btn" data-act="edit" data-id="${esc(f.id)}" aria-label="Modifier ${esc(f.name)}">✎</button><button class="icon-btn" data-act="del" data-id="${esc(f.id)}" aria-label="Retirer ${esc(f.name)}">✕</button></div></div>`).join('')}</div>`:''}).join('')}
  </section>`;
 }
 
@@ -518,7 +520,7 @@ function openSheet(f){
  <div class="grid2">
   <label class="f" style="grid-column:1/-1">Nom<input id="sName" value="${esc(x.name)}"></label>
   <label class="f">Portion<input id="sPor" value="${esc(x.por)}"></label>
-  <label class="f">Section<select id="sCat">${CATS.map(c=>`<option${x.cat===c?' selected':''}>${c}</option>`).join('')}</select></label>
+  <label class="f">Section<select id="sCat">${CATS.map(c=>`<option value="${c}"${x.cat===c?' selected':''}>${catL(c)}</option>`).join('')}</select></label>
   <label class="f">Calories (kcal)<input id="sKcal" inputmode="decimal" value="${esc(x.kcal)}"></label>
   <label class="f">Qualité<select id="sQ"><option value="1"${x.q==1?' selected':''}>À privilégier</option><option value="2"${x.q==2?' selected':''}>Modéré</option><option value="3"${x.q==3?' selected':''}>À limiter</option></select></label>
   <label class="f">Protéines (g)<input id="sP" inputmode="decimal" value="${esc(x.p)}"></label>

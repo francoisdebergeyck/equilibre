@@ -326,20 +326,19 @@ function totals(d){
 function weighIns(){const all={};for(const[d,g]of Object.entries(garmin))if(g&&g.kg)all[d]={kg:g.kg,fat:g.fat,src:'Garmin'};for(const[d,w]of Object.entries(weights))if(w&&w.kg)all[d]={...w,src:'Tanita'};return Object.keys(all).sort().map(d=>({d,...all[d]}))}
 const lastW=(upto,field='kg')=>{const w=weighIns().filter(x=>x.d<=upto&&x[field]);return w.length?w[w.length-1]:null};
 function bmr(d){
- // Priorité : métabolisme mesuré par la Tanita, puis formule de Mifflin-St Jeor.
+ // Formule de Mifflin-St Jeor (dernier poids connu + profil).
  // Le métabolisme Garmin (« burnedResting ») n'est qu'un dernier recours : il surestime nettement.
- const t=lastW(d,'bmr');if(t)return{v:t.bmr,src:'Tanita'};
  const w=lastW(d)||weighIns()[0];
- if(w&&profile.height&&profile.age)return{v:Math.round(10*w.kg+6.25*profile.height-5*profile.age+(profile.sex==='f'?-161:5)),src:'estimé'};
+ if(w&&profile.height&&profile.age)return{v:Math.round(10*w.kg+6.25*profile.height-5*profile.age+(profile.sex==='f'?-161:5)),src:'Mifflin-St Jeor'};
  const g=(garmin[d]||{}).bmr;if(g)return{v:g,src:'Garmin'};
  return null;
 }
 function burned(d){
- // Dépense = métabolisme (Tanita) + calories actives (Garmin), sauf total saisi à la main.
+ // Dépense = métabolisme (Mifflin-St Jeor) + calories actives (Garmin), sauf total saisi à la main.
  const D=getDay(d),G=garmin[d]||{};
  if(D.tot)return{v:D.tot,src:'saisi'};
  const act=D.act??G.act;const b=bmr(d);
- if(b)return{v:b.v+(act||0),src:(b.src==='Tanita'?'Tanita':b.src==='estimé'?'métabolisme estimé':'Garmin')+(act!=null?' + actives Garmin':' seul')};
+ if(b)return{v:b.v+(act||0),src:(b.src==='Garmin'?'Garmin':'Mifflin')+(act!=null?' + actives Garmin':' seul'),lab:nf(b.v)+' + '+nf(act||0)};
  if(G.tot)return{v:G.tot,src:'total Garmin'};
  return act?{v:act,src:'actives seules'}:null;
 }
@@ -414,7 +413,7 @@ function vJour(){
    <div class="c"><b>${nf(t.kcal)}</b><small>sur ${nf(tgt)} kcal</small></div></button>
   <div class="stats">
    <button class="stat" data-act="hist" data-k="rest"><span>${over?'Dépassement':'Reste à manger'}</span><b>${nf(Math.abs(tgt-t.kcal))} kcal</b></button>
-   <button class="stat" data-act="hist" data-k="burn"><span>Dépensé${b?' ('+esc(b.src)+')':''}</span><b>${b?nf(b.v)+' kcal':'—'}</b></button>
+   <button class="stat" data-act="hist" data-k="burn"><span>Dépensé${b?' ('+esc(b.lab||b.src)+')':''}</span><b>${b?nf(b.v)+' kcal':'—'}</b></button>
    <button class="stat" data-act="hist" data-k="bal"><span>Solde énergétique</span><b>${bal==null?'—':(bal>0?'+':'')+nf(bal)+' kcal'}</b></button>
    <button class="stat" data-act="hist" data-k="kg"><span>Poids</span><b>${lastW(cur)?nf(lastW(cur).kg,1)+' kg':'—'}</b></button>
   </div>
@@ -505,8 +504,6 @@ function vSuivi(){
   <div class="grid2">
    <label class="f">Poids (kg)<input inputmode="decimal" id="wkg" value="${w.kg??''}"></label>
    <label class="f">Masse grasse (%)<input inputmode="decimal" id="wfat" value="${w.fat??''}"></label>
-   <label class="f">Masse musculaire (kg)<input inputmode="decimal" id="wmus" value="${w.mus??''}"></label>
-   <label class="f">Métabolisme de base (kcal)<input inputmode="numeric" id="wbmr" value="${w.bmr??''}"></label>
   </div>
   <div class="row-actions"><button class="btn em" data-act="savew">Enregistrer</button>${w.kg?'<button class="btn ghost" data-act="delw">Supprimer</button>':''}</div>
   <p class="hint">Valeurs lues sur ta Tanita. Historique complet : Profil → Importer un export MyTANITA.</p>
@@ -529,7 +526,7 @@ function vProfil(){
    <label class="f">Objectif calorique (kcal/j)<input inputmode="numeric" data-p="target" value="${profile.target??''}"></label>
    <div style="display:flex;align-items:end"><button class="btn ghost" data-act="calc" style="width:100%">Calculer pour moi</button></div>
   </div>
-  <p class="hint" id="calcHint">Calcul : métabolisme de base (Tanita, sinon formule) × 1,35 hors sport — le sport compte via les calories actives Garmin, −450 kcal pour perdre, +250 pour prendre.</p>
+  <p class="hint" id="calcHint">Calcul : métabolisme de base (formule de Mifflin-St Jeor) × 1,35 hors sport — le sport compte via les calories actives Garmin, −450 kcal pour perdre, +250 pour prendre.</p>
  </div></section>
  <section><h2>Connexions</h2>
  <div class="card conn" style="margin-bottom:12px"><div class="badge" style="background:#111">G</div><div>
@@ -704,7 +701,7 @@ function drawHist(){
  if(k==='kg'&&V.length>1){const dv=V[V.length-1].v-V[0].v;sum+=`<span>Variation <b>${dv>0?'+':''}${nf(dv,1)} kg</b></span>`}
  if(k==='bal'&&V.length){const tot=V.reduce((a,x)=>a+x.v,0);sum+=`<span>Cumul <b>${tot>0?'+':''}${nf(tot)} kcal ≈ ${tot>0?'+':''}${nf(tot/7700,1)} kg</b></span>`}
  $('#hsum').innerHTML=sum;
- $('#hnote').textContent=k==='rest'?`Calculé avec l'objectif actuel (${nf(profile.target||2000)} kcal) ; jours sans repas encodé ignorés.`:k==='kcal'||k==='bal'?'Jours sans repas encodé ignorés ; aujourd\'hui est en cours.':k==='burn'?'Métabolisme Tanita + calories actives Garmin (ou total saisi).':'Pesées Tanita, à défaut Garmin.';
+ $('#hnote').textContent=k==='rest'?`Calculé avec l'objectif actuel (${nf(profile.target||2000)} kcal) ; jours sans repas encodé ignorés.`:k==='kcal'||k==='bal'?'Jours sans repas encodé ignorés ; aujourd\'hui est en cours.':k==='burn'?'Métabolisme (Mifflin-St Jeor) + calories actives Garmin (ou total saisi).':'Pesées Tanita, à défaut Garmin.';
  const w=s.clientWidth,h=s.clientHeight;if(!w||!h)return;
  if(!V.length){s.innerHTML=`<text x="${w/2}" y="${h/2}" text-anchor="middle" font-size="15" fill="currentColor" opacity=".6">Aucune donnée sur cette période.</text>`;return}
  const pl=54,pr=16,pt=14,pb=26,iw=w-pl-pr,ih=h-pt-pb;
@@ -760,7 +757,7 @@ document.addEventListener('click',async e=>{
  else if(a==='del'){const f=foodById(id);if(f){f.off=true;persist('profile.json');render()}}
  else if(a==='close')closeSheet();
  else if(a==='save')saveFood();
- else if(a==='savew'){const kg=num($('#wkg').value);if(!kg)return;weights[cur]={kg,fat:num($('#wfat').value),mus:num($('#wmus').value),bmr:num($('#wbmr').value)};persist('weights.json');render()}
+ else if(a==='savew'){const kg=num($('#wkg').value);if(!kg)return;weights[cur]={...(weights[cur]||{}),kg,fat:num($('#wfat').value)};persist('weights.json');render()}
  else if(a==='delw'){delete weights[cur];persist('weights.json');render()}
  else if(a==='calc'){const b=bmr(TODAY);if(!b){$('#calcHint').textContent='Encode d\'abord un poids avec ton âge et ta taille.';return}const t=Math.round((b.v*1.35+(profile.goal==='perdre'?-450:profile.goal==='prendre'?250:0))/10)*10;profile.target=t;persist('profile.json');render();$('#calcHint').textContent=`Objectif fixé à ${nf(t)} kcal (métabolisme ${nf(b.v)} kcal, ${b.src}).`}
  else if(a==='impT')impTanita();
